@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "WizardCLI"
-version = "1.5.0"
+version = "1.6.0"
 description = "A simple and efficient CLI tool written in Python"
 readme = "README.md"
 license = { text = "MIT" }
@@ -29,4 +29,3 @@ dev = [
 pillow = "*"
 colorama = "*"
 Pympler = "*"
-pywin32 = "*"

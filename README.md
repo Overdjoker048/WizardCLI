@@ -1,7 +1,7 @@
 # WizardCLI
 ![Python Version](https://img.shields.io/badge/Python-3.6+-blue.svg)
 ![License](https://img.shields.io/badge/License-MIT-green.svg)
-![Version](https://img.shields.io/badge/Version-1.5.0-yellow)
+![Version](https://img.shields.io/badge/Version-1.6.0-yellow)
 
 A simple and efficient command-line tool written in Python.
 
@@ -41,7 +41,7 @@ cli = WizardCLI.CLI(
 @cli.command()
 def hello(name: str = "World"):
     """Says hello to someone"""
-    WizardCLI.echo(f"Hello {name}!")
+    print(f"Hello {name}!")
 
 # Run the CLI
 cli.run()
