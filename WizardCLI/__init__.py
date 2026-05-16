@@ -18,7 +18,7 @@ Create basic Python CLI:
 from .tools import exectime, gram, Benchmark
 from .core import  CLI, File, optional
 from colorama import init
-from .grid import Grid, compiling, fg, bg, loading
+from .grid import Grid, compiling, fg, bg
 from .styles import (
     rst, bld, itl, und, rev, dim,
     strk, gradiant, title
@@ -34,5 +34,5 @@ __all__ = (
     "CLI", "File", "optional",
     "exectime", "gram", "Benchmark",
     "fg", "bg", "rst", "bld", "itl", "und", "rev", "strk", "dim",
-    "title", "gradiant", "Grid", "compiling", "loading"
+    "title", "gradiant", "Grid", "compiling"
 )

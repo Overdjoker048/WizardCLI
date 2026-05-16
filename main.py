@@ -1,1 +1,1 @@
-from WizardCLI import compiling, loading
+from WizardCLI import compiling
