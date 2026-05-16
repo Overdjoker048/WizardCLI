@@ -1,18 +1,17 @@
-from os import path as ospath, name, kill, getpid, stat, rename
+from os import path as ospath, name, kill, getpid, stat
 from typing import Union, Optional
-from time import sleep
 from inspect import Signature, signature
 from shlex import split as splitS
 from functools import wraps
-from threading import Thread, Lock
-from shutil import move, copy2
+from mmap import mmap, ACCESS_WRITE
+from sys import stdout
 
 class CLI:
     __slots__ = ('__cmd', '__prompt', 'user', '__path', '__strformat', '__allow_cmd')
     def __init__(self,
-                 prompt: str = "[{}]@[{}]\\>",
-                 user: str = "Python-Cli",
-                 formating: str = "{}"
+                 prompt:    Optional[str] = "[{}]@[{}]\\>",
+                 user:      Optional[str] = "Python-Cli",
+                 formating: Optional[str] = "{}"
                  ) -> None:
         """This object allows the creation of the CLI.
 
@@ -30,10 +29,10 @@ class CLI:
             >>> cli.run()
         """
 
-        self.__cmd = {}
-        self.__prompt = prompt
-        self.user = user
-        self.__path = ospath.dirname(__file__)
+        self.__cmd       = {}
+        self.__prompt    = prompt
+        self.user        = user
+        self.__path      = ospath.dirname(__file__)
         self.__strformat = formating.format
         self.__allow_cmd = {
             "help": True,
@@ -140,7 +139,7 @@ class CLI:
 
     def clear_host(self) -> None:
         "Reset the display of the terminal."
-        print("\033[H\033[J", end="")
+        stdout.write("\033[H\033[J")
 
     def __format(self, name: str, cmd: dict) -> dict:
         "Format data of command."
@@ -172,7 +171,7 @@ class CLI:
         max_length = max(len(line.split(" - ")[0]) for line in lines) if not m else 0
         if not m:
             lines = [f"{cmd.ljust(max_length)} {cmds[cmd]['doc']}" for cmd in sorted(cmds)]
-        print(self.__strformat("\n".join(lines)))
+        stdout.write(f"{self.__strformat("\n".join(lines))}\n")
 
     def change_directory(self, path: str) -> None:
         "Allows you to change the location of the terminal in your files."
@@ -184,7 +183,7 @@ class CLI:
         if ospath.isdir(path):
             self.__path = str(path).title()
         else:
-            print(self.__strformat("The path is invalid."))
+            stdout.write(self.__strformat("The path is invalid.\n"))
 
     def __decode(self, tpe: object, value: any) -> object:
         "Format arguments in the types chosen when creating commands."
@@ -242,7 +241,7 @@ class CLI:
             if arg.startswith("--"):
                 value = cmd["params"].get(arg)
                 if value is None:
-                    print(self.__strformat("Unknown Parameter"))
+                    stdout.write(self.__strformat("Unknown Parameter.\n"))
                     do = True
                     break
                 kwargs[arg[2:]] = None if index + 1 >= len(entry) else self.__decode(value[0], entry[index + 1])
@@ -253,10 +252,10 @@ class CLI:
                 else:
                     if arg == "-?":
                         do = True
-                        print(self.__strformat(cmd["info"]))
+                        stdout.write(f"{self.__strformat(cmd["info"])}\n")
                         break
                     else:
-                        print(self.__strformat("Unknown Option"))
+                        stdout.write({self.__strformat("Unknown Option.\n")})
                         do = True
                         break
             else:
@@ -264,7 +263,7 @@ class CLI:
                     kwargs[cmd["args"][arg_i][0].strip("[]")] = self.__decode(cmd["args"][arg_i][1], arg)
                     arg_i += 1
                 else:
-                    print(self.__strformat("Too many arguments provided."))
+                    stdout.write(self.__strformat("Too many arguments provided.\n"))
                     do = True
                     break
             index += 1
@@ -280,7 +279,7 @@ class CLI:
                     continue
                 cmd = self.__cmd.get(entry[0].lower())
                 if cmd is None:
-                    print(self.__strformat(f"{entry[0]} doesn't exist.\nDo help to get the list of existing commands."))
+                    stdout.write(self.__strformat(f"{entry[0]} doesn't exist.\nDo help to get the list of existing commands.\n"))
                     continue
                 if isinstance(cmd, str):
                     cmd = self.__cmd[cmd]
@@ -288,7 +287,7 @@ class CLI:
             except KeyboardInterrupt:
                 kill(getpid(), 9)
             except Exception as e:
-                print(self.__strformat(f"An unexpected error occurred: {e}"))
+                stdout.write(self.__strformat(f"An unexpected error occurred: {e}\n"))
 
 
 def optional(*defaults):
@@ -317,265 +316,120 @@ def optional(*defaults):
 
 class File:
     __slots__ = (
-        '__name', '__ext', '__path', '__encoding', '__binary',
-        '__created', '__last_modif', '__perm', '__lines',
-        '__tasks', '__index', '__thread', '__lock',
-        '__processing', '__shutdown', '__current_path'
+        '__name', '__ext', '__encoding', 
+        '__created', '__last_modif', '__perm',
+        '__file', '__size', '__closed', '__mmap'
     )
-
-    def __init__(self, path: str, encoding: str = "UTF-8") -> None:
-        """Allows you to manage files from their own type.
-
-        Arguments:
-            path (str): The path to the file.
-            encoding (str, optional): The encoding of the file. Defaults to "UTF-8".
-
-        Example of use:
-            >>> import WizardCLI
-            >>> file = WizardCLI.File("test.txt", "UTF-8")
-        """
-        self.__lock = Lock()
-        self.__thread = None
-        self.__processing = False
-        self.__shutdown = False
-        self.__index = 0
-        self.__lines = None
-        self.__tasks = {
-            "rename": None,
-            "move": None,
-            "wb": None,
-            "ab": None,
-        }
-        self.__current_path = path
-        self.__name, self.__ext = ospath.splitext(ospath.basename(path))
-        self.__path = ospath.dirname(path)
+    def __init__(self, filename: str, encoding: str = "UTF-8") -> None:
+        self.__closed   = False
+        self.__name     = filename
         self.__encoding = encoding
+        self.__ext      = filename.rpartition('.')[-1] if '.' in filename else ""
 
-        if ospath.exists(path) and ospath.isfile(path):
-            self.__binary = open(path, "rb").read()
-            self.__created = ospath.getctime(path)
-            self.__last_modif = ospath.getmtime(path)
-            self.__perm = oct(stat(path).st_mode & 0o777)
-        else:
-            self.__newt("wb", b"")
-            self.__binary = b""
-            self.__created = None
-            self.__last_modif = None
-            self.__perm = None
+        try:
+            self.__file = open(filename, "r+b")
+        except FileNotFoundError:
+            self.__file = open(filename, "w+b")
+            self.__file.write(b"\x00")
+            self.__file.flush()
 
-    @property
-    def created(self) -> float:
-        """Returns the creation time of the file."""
-        return self.__created
+        f_info            = stat(self.__file.fileno())
+        self.__size       = f_info.st_size
+        self.__created    = f_info.st_ctime
+        self.__last_modif = f_info.st_mtime
+        self.__perm       = oct(f_info.st_mode & 0o777)
+        self.__mmap       = mmap(self.__file.fileno(), 0, access=ACCESS_WRITE)
 
     @property
-    def lastmodif(self) -> float:
-        """Returns the last modification time of the file."""
-        return self.__last_modif
+    def created(self) -> float: return self.__created
 
     @property
-    def perm(self) -> str:
-        """Returns the permissions of the file."""
-        return self.__perm
+    def lastmodif(self) -> float: return self.__last_modif
 
     @property
-    def name(self) -> str:
-        """Returns name of the file."""
-        return self.__name
+    def perm(self) -> str: return self.__perm
 
     @property
-    def ext(self) -> str:
-        """Returns extention of the file."""
-        return self.__ext
+    def name(self) -> str: return self.__name
+
+    @property
+    def ext(self) -> str: return self.__ext
 
     def __str__(self) -> str:
-        """Returns the content of the file."""
-        return self.__binary.decode(encoding=self.__encoding)
+        return memoryview(self.__mmap)[:self.__size].tobytes().decode(self.__encoding)
+
+    def __bytes__(self) -> bytes:
+        return self.__mmap[:self.__size]
 
     def __repr__(self) -> str:
-        """Returns a string representation of the file."""
-        return f"file(path='{self.__name}{self.__ext}', encoding='{self.__encoding}')"
-
-    def split(self, sep: str = "\n", maxsplit: int = -1):
-        "Splits the file into lines."
-        return self.__str__().split(sep, maxsplit)
-
-    def __bool__(self) -> bool:
-        """Returns True if the file is not empty."""
-        return bool(self.__binary)
+        return f"File(path='{self.__name}', encoding='{self.__encoding}', size={self.__size})"
 
     def __len__(self) -> int:
-        """Returns the length of the file."""
-        return len(self.__binary)
+        return self.__size
 
     def __eq__(self, other: object) -> bool:
-        """Compares two files."""
-        if isinstance(other, File):
-            return self.__path == other.__path and self.__str__() == other.__str__()
-        return False
+        if not isinstance(other, File):
+            return False
+        if self.__size != other.__size:
+            return False
+        return memoryview(self.__mmap)[:self.__size] == memoryview(other.__mmap)[:other.__size]
 
-    def __iter__(self) -> callable:
-        """Returns an iterator for the file."""
-        self.__index = 0
-        self.__lines = self.split()
+    def __enter__(self) -> 'File':
         return self
 
-    def __next__(self) -> Union[str, StopIteration]:
-        """Returns the next line in the file."""
-        if self.__index < len(self.__lines):
-            line = self.__lines[self.__index]
-            self.__index += 1
-            return line
-        else:
-            raise StopIteration
+    def __exit__(self, *_) -> None:
+        self.close()
 
-    def __sub__(self, index: int) -> None:
-        """Removes data from the file by subtracting bytes from the end."""
-        if index < self.__len__():
-            self.__binary = self.__binary[:-index]
-            self.__newt("wb", self.__binary)
+    def __del__(self) -> None:
+        self.close()
+    
+    def __add__(self, value: Union[str, bytes]) -> 'File':
+        if self.__closed: raise RuntimeError("File closed")
+        data = value.encode(self.__encoding) if isinstance(value, str) else value
+        n = len(data)
+        old_size = self.__size
+        self.__size += n
+        self.__mmap.resize(self.__size)
+        self.__mmap[old_size : self.__size] = data
         return self
 
-    def __add__(self, value: Union[str, bytes]) -> None:
-        """Adds data to the file by appending it."""
-        if isinstance(value, str):
-            value = value.encode(self.__encoding)
-        self.__binary += value
-        self.__newt("ab", value)
+    def __sub__(self, value: int) -> 'File':
+        if self.__closed: raise RuntimeError("File closed")
+        self.__size = max(0, self.__size - value)
+        self.__mmap.resize(self.__size if self.__size > 0 else 1)
         return self
 
     def clear(self) -> None:
-        """Clears the content of the file."""
-        self.__binary = b""
-        self.__newt("wb", b"")
-
-    def rename(self, name: str) -> None:
-        """Renames the file to the specified name."""
-        if name != self.__name:
-            new_path = ospath.join(self.__path, f"{name}{self.__ext}")
-            self.__newt("rename", new_path, ospath.join(self.__path, f"{self.__name}{self.__ext}"))
-            self.__name = name
-            self.__current_path = new_path
-
-    def move(self, new_path: str) -> None:
-        """Moves the file to the specified path."""
-        if new_path != self.__path:
-            target_path = ospath.join(new_path, f"{self.__name}{self.__ext}")
-            self.__newt("move", target_path, ospath.join(self.__path, f"{self.__name}{self.__ext}"))
-            self.__path = new_path
-            self.__current_path = target_path
-
-    def find(self, value: str) -> int:
-        """Finds the index of the first occurrence of a value in the file."""
-        return self.__str__().find(value)
-
-    def drop(self, value: str) -> None:
-        """Removes the first occurrence of a value from the file."""
-        content = self.__str__()
-        new_content = content.replace(value, "", 1)
-        if content != new_content:
-            self.__binary = new_content.encode(self.__encoding)
-            self.__newt("wb", self.__binary)
-
-    def insert(self, index: int, data: Union[str, bytes]) -> None:
-        """Inserts data into the file at the specified index."""
-        if isinstance(data, str):
-            data = data.encode(self.__encoding)
-        if index < 0 or index > len(self.__binary):
-            raise IndexError("Index out of range")
-        self.__binary = self.__binary[:index] + data + self.__binary[index:]
-        self.__newt("wb", self.__binary)
-
-    def __newt(self, methode: callable, args, current_path: str = None) -> None:
-        """Schedules a task to be executed in a separate thread."""
-        with self.__lock:
-            match methode:
-                case "rename":
-                    if self.__tasks["move"]:
-                        self.__tasks["move"] = (args, current_path)
-                    else:
-                        self.__tasks["rename"] = (args, current_path)
-                case "move":
-                    self.__tasks["move"] = (args, current_path)
-                    self.__tasks["rename"] = None
-                case "wb":
-                    self.__tasks["wb"] = args
-                    self.__tasks["ab"] = None
-                case _:
-                    if self.__tasks["wb"]:
-                        self.__tasks["wb"] = self.__binary
-                    elif self.__tasks["ab"]:
-                        self.__tasks["ab"] += args
-                    else:
-                        self.__tasks["ab"] = args
-
-            if not self.__thread or not self.__thread.is_alive():
-                self.__thread = Thread(target=self.__run, daemon=True)
-                self.__processing = True
-                self.__thread.start()
-
-    def __run(self) -> None:
-        """Executes all scheduled tasks in a separate thread."""
-        while self.__processing and not self.__shutdown:
-            sleep(0.05)
-            with self.__lock:
-                if not any(self.__tasks.values()):
-                    continue
-
-                tasks_to_execute = self.__tasks.copy()
-                self.__tasks = {
-                    "rename": None,
-                    "move": None,
-                    "wb": None,
-                    "ab": None,
-                }
-            if tasks_to_execute["rename"]:
-                new_path, current_path = tasks_to_execute["rename"]
-                rename(current_path, new_path)
-                self.__current_path = new_path
-            elif tasks_to_execute["move"]:
-                new_path, current_path = tasks_to_execute["move"]
-                move(current_path, new_path)
-                self.__current_path = new_path
-
-            current_path = self.__current_path
-            if tasks_to_execute["wb"]:
-                data, path = tasks_to_execute["wb"]
-                with open(path, "wb") as f:
-                    f.write(data)
-            elif tasks_to_execute["ab"]:
-                data, path = tasks_to_execute["ab"]
-                with open(path, "ab") as f:
-                    f.write(data)
-
-    def __del__(self) -> None:
-        """Destructor that ensures proper thread cleanup before object deletion."""
-        self.close()
+        if self.__closed: raise RuntimeError("File closed")
+        self.__mmap.resize(1)
+        self.__mmap[0:1] = b"\x00"
+        self.__size = 0
 
     def close(self) -> None:
-        """Ferme proprement le fichier."""
-        self.__shutdown = True
-        self.__processing = False
-        if self.__thread and self.__thread.is_alive():
-            self.__thread.join()
+        if not self.__closed:
+            try:
+                self.__mmap.flush()
+                self.__mmap.close()
+                self.__file.close()
+            except:
+                pass
+            self.__closed = True
 
-    def __enter__(self):
-        """Context manager support."""
-        return self
+    def insert(self, index: int, value: Union[str, bytes]) -> None:
+        if self.__closed: raise RuntimeError("File closed")
+        data = value.encode(self.__encoding) if isinstance(value, str) else value
+        n = len(data)
+        self.__mmap.resize(self.__size + n)
+        self.__mmap.move(index + n, index, self.__size - index)
+        self.__mmap[index : index + n] = data
+        self.__size += n
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        """Automatic cleanup in with statement."""
-        self.close()
-
-    def copy(self, new_path: str, overwrite: bool = False) -> Union['File', None]:
-        """Creates a copy of the file with advanced options."""
-        new_dir = ospath.dirname(new_path)
-        if not new_path.endswith(self.ext):
-            new_path += self.ext
-        if not ospath.exists(new_dir):
-            raise FileExistsError(f"Destination directory doesn't exist")
-        if ospath.exists(new_path) and not overwrite:
-            raise FileExistsError(f"Destination file already exists")
-
-        copy2(ospath.join(self.__path, f"{self.__name}{self.__ext}"), new_path)
-        return File(new_path, self.__encoding)
+    def drop(self, value: Union[str, bytes]) -> None:
+        if self.__closed: raise RuntimeError("File closed")
+        target = value.encode(self.__encoding) if isinstance(value, str) else value
+        idx = self.__mmap.find(target, 0, self.__size)
+        if idx != -1:
+            n = len(target)
+            self.__size -= n
+            self.__mmap.move(idx, idx + n, self.__size - idx)
+            self.__mmap.resize(self.__size if self.__size > 0 else 1)

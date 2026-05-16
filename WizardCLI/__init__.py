@@ -18,18 +18,21 @@ Create basic Python CLI:
 from .tools import exectime, gram, Benchmark
 from .core import  CLI, File, optional
 from colorama import init
+from .grid import Grid, compiling, fg, bg, loading
 from .styles import (
-    fg, rst, bld, itl, und, rev, 
-    strk, bg, gradiant, strimg
+    rst, bld, itl, und, rev, dim,
+    strk, gradiant, title
 )
+
 init()
 del init
+
 __encoding__ = 'UTF-8'
 __author__ = 'Overdjoker048'
-__version__ = '1.5.1'
+__version__ = '1.6.0'
 __all__ = (
     "CLI", "File", "optional",
     "exectime", "gram", "Benchmark",
-    "fg", "bg", "rst", "bld", "itl", "und", "rev", "strk",
-    "gradiant", "strimg"
+    "fg", "bg", "rst", "bld", "itl", "und", "rev", "strk", "dim",
+    "title", "gradiant", "Grid", "compiling", "loading"
 )
