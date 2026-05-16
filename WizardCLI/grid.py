@@ -6,7 +6,6 @@ from typing import Optional
 from PIL import Image
 from functools import lru_cache
 from os import path as ospath, mkdir
-from ast import literal_eval
 
 init()
 del init
@@ -214,13 +213,11 @@ def compiling(path: str, width: Optional[int] = None, height: Optional[int] = No
         mkdir(".shader")
 
     if not ospath.exists(output):
-        data        = list(img.getdata())
-        ansi_res    = []
-        lit_res     = []
-        ansi_append = ansi_res.append
-        lit_append  = lit_res.append
-        last__fg    = last__bg = None
-        x_size      = range(tw)
+        data = list(img.getdata())
+        res = []
+        append = res.append
+        last__fg = last__bg = None
+        x_size = range(tw)
         
         for y in range(0, th2, 2):
             offset_top = y * tw
@@ -232,18 +229,17 @@ def compiling(path: str, width: Optional[int] = None, height: Optional[int] = No
                 fg = data[offset_top + x]
                 bg = data[offset_bot + x]
                 if fg == last__fg and bg == last__bg:
-                    
                     rappend("\"\"")
                 if fg == bg:
                     if bg == last__bg:
                         rappend("\" \"")
                     else:
-                        rappend(f"\"\\033[48;2;{bg[0]};{bg[1]};{bg[2]}m\"")
+                        rappend(f"\"\\033[48;2;{bg[0]};{bg[1]};{bg[2]}m▀\"")
                 elif fg == last__fg:
-                    rappend(f"\"\\033[48;2;{bg[0]};{bg[1]};{bg[2]}m\"")
+                    rappend(f"\"\\033[48;2;{bg[0]};{bg[1]};{bg[2]}m▀\"")
                     last__bg = bg
                 elif bg == last__bg:
-                    rappend(f"\"\\033[38;2;{fg[0]};{fg[1]};{fg[2]}m\"")
+                    rappend(f"\"\\033[38;2;{fg[0]};{fg[1]};{fg[2]}m▀\"")
                     last__fg = fg
                 else:
                     rappend(f"\"\\033[48;2;{bg[0]};{bg[1]};{bg[2]};38;2;{fg[0]};{fg[1]};{fg[2]}m▀\"")
