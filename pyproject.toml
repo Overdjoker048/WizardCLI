@@ -4,20 +4,26 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "WizardCLI"
-version = "1.6.0"
+version = "1.6.1"
 description = "A simple and efficient CLI tool written in Python"
 readme = "README.md"
 license = { text = "MIT" }
 authors = [
     { name = "Overdjoker048", email = "overdrawdescartes@gmail.com" }
 ]
-homepage = "https://github.com/Overdjoker048/WizardCLI"
-requires-python = ">=3.6"
+requires-python = ">=3.10"
+dependencies = [
+    "colorama>=0.4.6",
+    "Pympler>=1.1"
+]
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent"
 ]
+
+[project.urls]
+Homepage = "https://github.com/Overdjoker048/WizardCLI"
 
 [project.optional-dependencies]
 dev = [
@@ -25,7 +31,5 @@ dev = [
     "flake8"
 ]
 
-[project.dependencies]
-pillow = "*"
-colorama = "*"
-Pympler = "*"
+[tool.setuptools]
+packages = ["WizardCLI"]

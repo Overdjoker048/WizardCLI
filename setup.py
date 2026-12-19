@@ -1,4 +1,4 @@
-from setuptools import setup, find_packages
+from setuptools import setup
 import pathlib
 
 here = pathlib.Path(__file__).parent.resolve()
@@ -6,21 +6,21 @@ long_description = (here / "README.md").read_text(encoding="utf-8")
 
 setup(
     name="WizardCLI",
-    version="1.6.0",
+    version="1.6.1",
     long_description=long_description,
     long_description_content_type="text/markdown",
     description="A simple and efficient command-line tool written in Python",
     author="Overdjoker048",
     author_email="overdrawdescartes@gmail.com",
     url="https://github.com/Overdjoker048/WizardCLI",
-    packages=find_packages(),
+    packages=["WizardCLI"],
     install_requires=[
-        "colorama", "Pympler", "pillow"
+        "colorama>=0.4.6", "Pympler>=1.1"
     ],
     classifiers=[
         "Programming Language :: Python :: 3",
         "License :: OSI Approved :: MIT License",
         "Operating System :: OS Independent",
     ],
-    python_requires=">=3.6",
+    python_requires=">=3.10",
 )

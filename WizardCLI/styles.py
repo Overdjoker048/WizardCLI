@@ -1,85 +1,90 @@
-from typing import Optional
-from re import compile as recompile, split, sub
+from re import compile as recompile
 from sys import stdout
+from typing import Optional, Union
 
+Color = Union[int, str, tuple[int, int, int]]
+
+_ANSI = recompile(r"(\x1b\[[0-9;]*m)")
+_RESET = "\033[0m"
+
+def _rgb(color: Color) -> tuple[int, int, int]:
+    if isinstance(color, bool):
+        raise TypeError(f"Invalid color: {color!r}")
+    if isinstance(color, str):
+        try:
+            color = int(color.lstrip("#"), 16)
+        except ValueError:
+            raise ValueError(f"Invalid color: {color!r}") from None
+    if isinstance(color, int):
+        if not 0 <= color <= 0xFFFFFF:
+            raise ValueError(f"Invalid color: {color:#x}")
+        return (color >> 16) & 255, (color >> 8) & 255, color & 255
+    r, g, b = color
+    if not (0 <= r <= 255 and 0 <= g <= 255 and 0 <= b <= 255):
+        raise ValueError(f"Invalid color: {color}")
+    return r, g, b
 
 def gradiant(
     text: str,
-    start: int,
-    end: int,
+    start: Color,
+    end: Color,
     sep: Optional[str] = ""
 ) -> str:
     """Create text with color gradient effect while preserving existing styles.
 
     Arguments:
         text (str): Text to apply gradient to.
-        start (int): Starting color in RGB tuple or hex format.
-        end (int): Ending color in RGB tuple or hex format.
-        sep (str, optional): Separator for splitting text into segments.
+        start (int | str | tuple): Starting color in hex or RGB tuple.
+        end (int | str | tuple): Ending color in hex or RGB tuple.
+        sep (str, optional): Separator excluded from the gradient (kept uncolored).
 
     Return:
         str: Text with color gradient applied, preserving styles.
     """
-    ANSI_PATTERN = recompile(r"\x1b\[[0-9;]*m")
-    start_rgb = ((start >> 16) & 255, (start >> 8) & 255, start & 255)
-    end_rgb = ((end >> 16) & 255, (end >> 8) & 255, end & 255)
-
-    def apply_gradient(segment: str, start_offset: float = 0.0, global_len: Optional[int] = None, global_pos: int = 0) -> str:
-        parts = split(r"(\x1b\[[0-9;]*m)", segment)
-        clean_len = sum(len(p) for i, p in enumerate(parts) if i % 2 == 0)
-        denom = max(1, (global_len if global_len is not None else clean_len) - 1)
-
-        out = []
-        visible_idx = 0
-        for i, p in enumerate(parts):
-            if i % 2 == 1:
-                out.append(p)
-            else:
-                for ch in p:
-                    idx = global_pos + visible_idx
-                    if idx == denom:
-                        out.append(f"\033[38;2;{end_rgb[0]};{end_rgb[1]};{end_rgb[2]}m{ch}")
-                    else:
-                        f = (idx / denom) + start_offset
-                        out.append(f"\033[38;2;{int(start_rgb[0] + (end_rgb[0] - start_rgb[0]) * f)};{int(start_rgb[1] + (end_rgb[1] - start_rgb[1]) * f)};{int(start_rgb[2] + (end_rgb[2] - start_rgb[2]) * f)}m{ch}")
-                    visible_idx += 1
-        return "".join(out)
-
+    sr, sg, sb = _rgb(start)
+    er, eg, eb = _rgb(end)
+    dr, dg, db = er - sr, eg - sg, eb - sb
+    parts = _ANSI.split(text)
     if sep:
-        segments = text.split(sep)
-        total_len = sum(len(sub(ANSI_PATTERN, "", seg)) for seg in segments)
-        pos = 0
-        colored_segments = []
-        for seg in segments:
-            colored_segments.append(apply_gradient(seg, 0.0, global_len=total_len, global_pos=pos))
-            pos += len(sub(ANSI_PATTERN, "", seg))
-        return sep.join(colored_segments) + "\033[0m"
+        chunks = [p.split(sep) if i % 2 == 0 else p for i, p in enumerate(parts)]
+        total = sum(len(c) for i, p in enumerate(chunks) if i % 2 == 0 for c in p)
     else:
-        return apply_gradient(text) + "\033[0m"
-
+        chunks = [[p] if i % 2 == 0 else p for i, p in enumerate(parts)]
+        total = sum(len(p) for p in parts[::2])
+    denom = max(1, total - 1)
+    out: list[str] = []
+    append = out.append
+    idx = 0
+    previous = None
+    for i, part in enumerate(chunks):
+        if i % 2:
+            append(part)
+            previous = None
+            continue
+        for j, chunk in enumerate(part):
+            if j:
+                append(sep)
+            for ch in chunk:
+                color = (sr + round(dr * idx / denom), sg + round(dg * idx / denom), sb + round(db * idx / denom))
+                if color != previous:
+                    append(f"\033[38;2;{color[0]};{color[1]};{color[2]}m")
+                    previous = color
+                append(ch)
+                idx += 1
+    append(_RESET)
+    return "".join(out)
 
 def rst() -> str:
     """Returns the ANSI escape code to reset text formatting to default.
-
-    This function is used to reset any applied text formatting, such as colors, bold, italic, underline, etc., back to the terminal's default state.
-
-    Return:
-        str: ANSI escape code to reset text formatting.
 
     Example of use:
         >>> import WizardCLI
         >>> print(WizardCLI.rst() + "Default text")
     """
-    return "\033[0m"
-
+    return _RESET
 
 def bld() -> str:
     """Returns the ANSI escape code for bold text formatting.
-
-    This function is used to apply bold styling to text in the terminal.
-
-    Return:
-        str: ANSI escape code for bold text.
 
     Example of use:
         >>> import WizardCLI
@@ -87,14 +92,8 @@ def bld() -> str:
     """
     return "\033[1m"
 
-
 def itl() -> str:
-    """Returns the ANSI escape code for italic text formatting.
-
-    This function is used to apply italic styling to text in the terminal. Note that not all terminals support italic text.
-
-    Return:
-        str: ANSI escape code for italic text.
+    """Returns the ANSI escape code for italic text formatting (not supported by all terminals).
 
     Example of use:
         >>> import WizardCLI
@@ -102,14 +101,8 @@ def itl() -> str:
     """
     return "\033[3m"
 
-
 def und() -> str:
     """Returns the ANSI escape code for underlined text formatting.
-
-    This function is used to underline text in the terminal.
-
-    Return:
-        str: ANSI escape code for underlined text.
 
     Example of use:
         >>> import WizardCLI
@@ -117,14 +110,8 @@ def und() -> str:
     """
     return "\033[4m"
 
-
 def rev() -> str:
-    """Returns the ANSI escape code for reversed text color formatting.
-
-    This function is used to swap the foreground and background colors of text in the terminal.
-
-    Return:
-        str: ANSI escape code for reversed text color.
+    """Returns the ANSI escape code that swaps foreground and background colors.
 
     Example of use:
         >>> import WizardCLI
@@ -132,14 +119,8 @@ def rev() -> str:
     """
     return "\033[7m"
 
-
 def strk() -> str:
-    """Returns the ANSI escape code for strikethrough text formatting.
-
-    This function is used to apply a strikethrough effect to text in the terminal. Note that not all terminals support strikethrough text.
-
-    Return:
-        str: ANSI escape code for strikethrough text.
+    """Returns the ANSI escape code for strikethrough text formatting (not supported by all terminals).
 
     Example of use:
         >>> import WizardCLI
@@ -147,14 +128,8 @@ def strk() -> str:
     """
     return "\033[9m"
 
-
 def dim() -> str:
-    """Returns the ANSI escape code for dimmed text formatting.
-
-    This function is used to apply a dim or faint effect to text in the terminal. Note that not all terminals support dimmed text.
-
-    Return:
-        str: ANSI escape code for dimmed text.
+    """Returns the ANSI escape code for dimmed text formatting (not supported by all terminals).
 
     Example of use:
         >>> import WizardCLI
@@ -162,21 +137,41 @@ def dim() -> str:
     """
     return "\033[2m"
 
-
 def title(name: str) -> None:
-    """Returns the ANSI escape code for renaming the terminal.
-
-    This function allows you to assign a name to the terminal. Note that not all terminals support naming.
+    """Renames the terminal window (not supported by all terminals).
 
     Argument:
         name (str): The desired name for the terminal.
 
-    Return:
-        str: ANSI escape code for renaming the terminal.
-
-    Example usage:
+    Example of use:
         >>> import WizardCLI
         >>> WizardCLI.title("Python")
     """
     stdout.write(f"\033]0;{name}\007")
     stdout.flush()
+
+def fg(color: Color) -> str:
+    """Returns the ANSI escape code for the text color.
+
+    Argument:
+        color (int | str | tuple): Color in hex (0xRRGGBB or "#RRGGBB") or RGB tuple.
+
+    Example of use:
+        >>> import WizardCLI
+        >>> print(WizardCLI.fg(0xFF0000) + "Red text" + WizardCLI.rst())
+    """
+    r, g, b = _rgb(color)
+    return f"\033[38;2;{r};{g};{b}m"
+
+def bg(color: Color) -> str:
+    """Returns the ANSI escape code for the background color.
+
+    Argument:
+        color (int | str | tuple): Color in hex (0xRRGGBB or "#RRGGBB") or RGB tuple.
+
+    Example of use:
+        >>> import WizardCLI
+        >>> print(WizardCLI.bg((0, 0, 255)) + "Blue background" + WizardCLI.rst())
+    """
+    r, g, b = _rgb(color)
+    return f"\033[48;2;{r};{g};{b}m"

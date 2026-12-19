@@ -15,24 +15,24 @@ Create basic Python CLI:
     ...     print("Hello World")
     >>> cli.run()
 """
-from .tools import exectime, gram, Benchmark
-from .core import  CLI, File, optional
-from colorama import init
-from .grid import Grid, compiling, fg, bg
+from .tools import exectime, gram, Benchmark, single_core
+from .cli import CLI, defvalue
+from .file import File
+from colorama import just_fix_windows_console
 from .styles import (
     rst, bld, itl, und, rev, dim,
-    strk, gradiant, title
+    strk, gradiant, title, fg, bg
 )
 
-init()
-del init
+just_fix_windows_console()
+del just_fix_windows_console
 
 __encoding__ = 'UTF-8'
 __author__ = 'Overdjoker048'
-__version__ = '1.6.0'
+__version__ = '1.6.1'
 __all__ = (
-    "CLI", "File", "optional",
-    "exectime", "gram", "Benchmark",
+    "CLI", "File", "defvalue",
+    "exectime", "gram", "Benchmark", "single_core",
     "fg", "bg", "rst", "bld", "itl", "und", "rev", "strk", "dim",
-    "title", "gradiant", "Grid", "compiling"
+    "title", "gradiant"
 )
